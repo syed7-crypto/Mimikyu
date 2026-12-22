@@ -538,73 +538,108 @@ if __name__ == '__main__':
     health_server.serve_forever()
 EOF
 
-# 2. Point nanobot to SmartRouter + Manual /model Presets
-cat <<EOF > /root/.nanobot/config.json
-{
-  "providers": {
-    "custom": {
-      "apiKey": "router-local",
-      "apiBase": "http://127.0.0.1:11435"
-    }
-  },
-  "modelPresets": {
-    "SmartAuto": {
-      "provider": "custom",
-      "model": "smart-auto",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
+# 2. Point nanobot to SmartRouter + Manual /model Presets + GitHub MCP Server
+GITHUB_PERSONAL_ACCESS_TOKEN="${GITHUB_PERSONAL_ACCESS_TOKEN:-${GH_READ_TOKEN:-${GITHUB_PAT:-}}}"
+export GITHUB_PERSONAL_ACCESS_TOKEN
+
+python3 - <<'PYEOF'
+import json
+import os
+
+config = {
+    "providers": {
+        "custom": {
+            "apiKey": "router-local",
+            "apiBase": "http://127.0.0.1:11435",
+        }
     },
-    "freellmapi": {
-      "provider": "custom",
-      "model": "auto",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
+    "modelPresets": {
+        "SmartAuto": {
+            "provider": "custom",
+            "model": "smart-auto",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
+        "freellmapi": {
+            "provider": "custom",
+            "model": "auto",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
+        "gemini-3.8": {
+            "provider": "custom",
+            "model": "gemini-3.8-flash",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
+        "nemotron-550b": {
+            "provider": "custom",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
+        "mistral-large": {
+            "provider": "custom",
+            "model": "mistralai/mistral-large-4-1t-a52b",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
+        "groq-qwen": {
+            "provider": "custom",
+            "model": "qwen/qwen3.8-27b",
+            "contextWindowTokens": 24000,
+            "temperature": 0.2,
+        },
     },
-    "gemini-3.8": {
-      "provider": "custom",
-      "model": "gemini-3.8-flash",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
+    "agents": {
+        "defaults": {
+            "modelPreset": "SmartAuto",
+        }
     },
-    "nemotron-550b": {
-      "provider": "custom",
-      "model": "nvidia/nemotron-3-ultra-550b-a55b",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
+    "channels": {
+        "telegram": {
+            "enabled": True,
+            "token": os.environ.get("TELEGRAM_TOKEN", ""),
+            "allowFrom": ["1742195894"],
+            "groupPolicy": "open",
+            "sendToolHints": False,
+            "sendProgress": True,
+        },
+        "websocket": {
+            "enabled": False,
+        },
     },
-    "mistral-large": {
-      "provider": "custom",
-      "model": "mistralai/mistral-large-4-1t-a52b",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
-    },
-    "groq-qwen": {
-      "provider": "custom",
-      "model": "qwen/qwen3.8-27b",
-      "contextWindowTokens": 24000,
-      "temperature": 0.2
-    }
-  },
-  "agents": {
-    "defaults": {
-      "modelPreset": "SmartAuto"
-    }
-  },
-  "channels": {
-    "telegram": {
-      "enabled": true,
-      "token": "${TELEGRAM_TOKEN}",
-      "allowFrom": ["1742195894"],
-      "groupPolicy": "open",
-      "sendToolHints": false,
-      "sendProgress": true
-    },
-    "websocket": {
-      "enabled": false
-    }
-  }
 }
-EOF
+
+if os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN"):
+    headers = {
+        "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}",
+    }
+    toolsets = os.environ.get("GITHUB_MCP_TOOLSETS", "").strip()
+    if toolsets:
+        headers["X-MCP-Toolsets"] = toolsets
+    if os.environ.get("GITHUB_MCP_READONLY", "").strip().lower() in ("1", "true", "yes"):
+        headers["X-MCP-Readonly"] = "true"
+
+    mcp_url = os.environ.get("GITHUB_MCP_URL", "").strip() or "https://api.githubcopilot.com/mcp/"
+    config["tools"] = {
+        "mcpServers": {
+            "github": {
+                "type": "streamableHttp",
+                "url": mcp_url,
+                "headers": headers,
+                "toolTimeout": 60,
+            }
+        }
+    }
+
+config_path = os.environ.get("NANOBOT_CONFIG_PATH", "/root/.nanobot/config.json")
+os.makedirs(os.path.dirname(config_path), exist_ok=True)
+with open(config_path, "w", encoding="utf-8") as f:
+    json.dump(config, f, indent=2)
+    f.write("\n")
+os.chmod(config_path, 0o600)
+PYEOF
 
 python3 /tmp/router.py &
 
@@ -612,7 +647,6 @@ python3 /tmp/router.py &
 
 # 4. Write secrets to /root/.nanobot/.env (outside git workspace) so subshells & cron scripts can read them
 cat <<EOF > /root/.nanobot/.env
-GH_READ_TOKEN=${GH_READ_TOKEN}
 TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
 GITHUB_GROUP_ID=-5188270404
 GMAIL_GROUP_ID=-5518998671
@@ -637,18 +671,12 @@ if [ -f "$ACTION_LOG" ] && grep -q '1ad17362' "$ACTION_LOG"; then
   printf '%s\n' '{"action":"del","params":{"job_id":"1ad17362"}}' >> "$ACTION_LOG"
 fi
 
-# 5. Poll GitHub and Gmail before waking the agent (30 minutes, 08:00-23:59 IST).
+# 5. Poll Gmail before waking the agent (30 minutes, 08:00-23:59 IST).
 (
   while true; do
     sleep 1800
     HOUR_IST=$(TZ="Asia/Kolkata" date +%H)
     if [ "$HOUR_IST" -ge 8 ] && [ "$HOUR_IST" -le 23 ]; then
-      if GH_OUT=$(python3 /root/.nanobot/workspace/skills/github-assistant/gh_tool.py status --new-only); then
-        notify_updates GitHub "-5188270404" "$GH_OUT"
-      else
-        echo "GitHub preflight failed" >&2
-      fi
-
       if MAIL_OUT=$(python3 /root/.nanobot/workspace/skills/gmail-reader/gmail_tool.py unread --new-only); then
         notify_updates emails "-5518998671" "$MAIL_OUT"
       else
