@@ -83,7 +83,7 @@ def notify_tg(text, urgent=False):
         return False
 
 ROUTES = [
-    ('FreeLLMAPI (auto)', 'https://freellmapi-instance.onrender.com/v1/chat/completions', FREELMAPI_KEY, 'auto'),
+    ('FreeLLMAPI (auto)', 'https://freellmapi-production-a8c3f5af.up.railway.app/v1/chat/completions', FREELMAPI_KEY, 'auto'),
     ('Google AI Studio (gemini-3.8-flash)', f'{VAL_PROXY}/v1beta/openai/chat/completions', GEMINI_KEY, 'gemini-3.8-flash'),
     ('NVIDIA NIM (nemotron-3-ultra-550b)', 'https://integrate.api.nvidia.com/v1/chat/completions', NVIDIA_KEY, 'nvidia/nemotron-3-ultra-550b-a55b'),
     ('NVIDIA NIM (mistral-large-4)', 'https://integrate.api.nvidia.com/v1/chat/completions', NVIDIA_KEY, 'mistralai/mistral-large-4-1t-a52b'),
@@ -93,7 +93,7 @@ ROUTES = [
 ]
 
 VISION_ROUTES = [
-    ('FreeLLMAPI Vision (auto)', 'https://freellmapi-instance.onrender.com/v1/chat/completions', FREELMAPI_KEY, 'auto'),
+    ('FreeLLMAPI Vision (auto)', 'https://freellmapi-production-a8c3f5af.up.railway.app/v1/chat/completions', FREELMAPI_KEY, 'auto'),
     ('Google AI Studio Vision (gemini-3.8-flash)', f'{VAL_PROXY}/v1beta/openai/chat/completions', GEMINI_KEY, 'gemini-3.8-flash'),
     ('NVIDIA NIM Vision (nemotron-3.5-super-vl)', 'https://integrate.api.nvidia.com/v1/chat/completions', NVIDIA_KEY, 'nvidia/nemotron-3.5-super-vl-120b-a12b'),
     ('NVIDIA NIM Vision (mistral-large-4)', 'https://integrate.api.nvidia.com/v1/chat/completions', NVIDIA_KEY, 'mistralai/mistral-large-4-1t-a52b'),
